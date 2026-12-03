@@ -3,3 +3,5 @@ mine.exe
 docs/
 demonstracao/*.exe
 demonstracao/mine-*
+demonstracao/**/*.exe
+demonstracao/**/mine-*

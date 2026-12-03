@@ -65,6 +65,7 @@ A iluminação utiliza o sistema de iluminação do OpenGL, com luz direcional e
 | 9 | Seleção de blocos por percurso em grade (Amanatides e Woo) e contorno; quebrar e colocar blocos; itens soltos que caem e são recolhidos; gravidade, pulo e colisão vertical; inimigos que surgem à noite, perseguem, causam dano e são atacados (raio contra caixa) | `percursoEmGrade`, `atualizaMira`, `desenhaContorno`, `quebraBloco`, `colocaBlocoMirado`, `criaItem`, `atualizaItens`, `desenhaItens`, `moveCaixa`, `raioContraCaixa`, `atualizaInimigos`, `desenhaInimigo`, `ehNoite` |
 | Iluminação e shaders | Componentes ambiente, difusa e especular; materiais foscos e polidos; normais por face e `GL_NORMALIZE`; sombreamento plano e Gouraud; luz pontual e direcional; demonstração isolada; texturas procedurais; água e fogo em GLSL | `inicializaIluminacao`, `atualizaComponentesLuz`, `aplicaMaterial`, `defineLuzDoCenario`, `desenhaDemonstracao`, `inicializaTexturas`, `inicializaShaders`, `desenhaAgua`, `desenhaFogo` |
 | 10 | Passada 2D com as duas matrizes salvas; projeção em pixels; menu principal, jogo, pausa e instruções; cursor visível nos menus e capturado no jogo; botões com destaque e clique; mira, barra de nove itens com miniaturas 3D, quantidades, seleção por número ou roda; corações de vida; FPS, vida e posição em tela | `iniciaInterface`, `terminaInterface`, `desenhaInterface`, `desenhaBarraItens`, `desenhaCoracoes`, `desenhaInstrucoes`, `movimentoInterface`, `cliqueMouse`, `estadoJogo`, `botaoSelecionado` |
+| 12 | Geração procedural: mundo sem borda calculado a partir de uma semente (primeiro argumento do programa); função de espalhamento (hash) no lugar do `rand`; ruído de valor 2D com curva de suavização; oitavas com lacunaridade e persistência; mapa de altura com colinas, vales, lagos, areia nas margens e neve nos picos; árvores e flores pelo espalhamento; pedaços de 16 × 16 colunas gerados e descartados em volta do personagem, com conversão mundo → pedaço arredondando para baixo; alterações do jogador guardadas à parte e reaplicadas; desenho de cada pedaço em display lists; parâmetros trocáveis na compilação (`-DOITAVAS`, `-DFREQUENCIA`, `-DRAIO_PEDACOS`, `-DUSA_LISTAS`); teclas K e H para as demonstrações | `espalha`, `ruidoValor`, `suave`, `ruidoOitavas`, `alturaDoTerreno`, `colunaEm`, `vegetacaoEm`, `arvoreEm`, `Pedaco`, `pedacos`, `pedacoDe`, `localDe`, `pedacoEm`, `geraPedaco`, `atualizaPedacos`, `registraAlteracao`, `gravaListas`, `desenhaAgrupadoDoPedaco`, `saltoDemonstracao`, `posicaoInicial` |
 
 ## Dependências
 
@@ -160,6 +161,8 @@ O formato PPM (`P6`) não tem canal alfa. Na leitura, o jogo transforma o magent
 | 1 / 2 / 3 (na demonstração) | Só ambiente / ambiente e difusa / todas as componentes | evento |
 | F / G | Sombreamento plano / Gouraud | evento |
 | E | Emissão luminosa do cubo da demonstração | evento |
+| K | Ir 4 pedaços (64 blocos) à frente, na direção do olhar, de pé sobre o chão | evento |
+| H | Voltar ao ponto inicial | evento |
 | ESC | Abrir / fechar a pausa ou voltar das instruções | evento |
 | Q (em um menu) | Sair | evento |
 
@@ -227,9 +230,16 @@ A matriz é o que permite a colisão: a célula que contém um ponto `(px, py, p
 - **Um tipo de bloco novo**: crie um `#define` (por exemplo, `#define MADEIRA 20`; de 10 a 16 são as cores do personagem e 17 é o vidro), desenhe a célula no `atlas.ppm` (há 5 livres) e acrescente o `case` em `celulaDaFace`. Para cor sólida, sem textura, o `case` vai em `corDaFace`.
 - **Quebrar um bloco**: `colocaBloco(VAZIO, x, y, z)` depois de `construirMundo`; o desenho e a colisão passam a ver o buraco. No jogo, o botão esquerdo faz exatamente isso.
 
+## Demonstrações por semana
+
+A pasta [`demonstracao`](demonstracao) tem uma subpasta para cada semana:
+
+- **Semana 10, interface 2D**: [`demonstracao/semana10/README.md`](demonstracao/semana10/README.md)
+- **Semana 12, geração procedural**: [`demonstracao/semana12/README.md`](demonstracao/semana12/README.md), com o que mudou no jogo, os executáveis de demonstração e o roteiro da aula
+
 ## Demonstrações dos erros da Semana 10
 
-O roteiro completo, com o que observar em cada uma, está em [`demonstracao/README.md`](demonstracao/README.md).
+O roteiro completo, com o que observar em cada uma, está em [`demonstracao/semana10/README.md`](demonstracao/semana10/README.md).
 
 As quatro demonstrações são modos temporários de compilação. Sem nenhuma macro, o código permanece na versão correta. Execute os comandos a partir da pasta do projeto, onde está o `atlas.ppm`.
 
