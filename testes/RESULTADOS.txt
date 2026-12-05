@@ -1,0 +1,20 @@
+OpenGL 4.5 (Compatibility Profile) Mesa 25.0.7-2 | llvmpipe (LLVM 19.1.7, 256 bits)
+Shaders de agua e fogo compilados com sucesso.
+[Semana11] Modo de teste SEM AUDIO: particulas visuais ativas.
+[Semana11] Sem dispositivo de audio; particulas continuam ativas.
+Cena original, HUD e fila transparente: desenho sem erro GL.
+Quebra real: bloco removido, item criado, 19 fragmentos.
+Colocação real: bloco restaurado.
+Coleta real: item removido e inventário atualizado.
+Combate real: dano e partículas associados.
+Pulo real: velocidade vertical positiva.
+Pouso real: colisão e emissão de 14 partículas de poeira.
+Fonte de água: célula real localizada.
+Entrada na água: 24 respingos emitidos (estado de imersão injetado).
+Cena com partículas e água: renderização GL sem erro.
+Fila global: água, vidro, fogo e partículas ordenados por profundidade.
+Teste nativo visual concluído (sem miniaudio).
+
+Os testes utilizaram bibliotecas gráficas reais e declarações ABI locais, sem áudio. make test-logic repete a verificação simulada. O cabeçalho miniaudio.h não foi obtido.
+
+Revisão adicional: Dano não fatal: OOF; invulnerabilidade: sem repetição; dano fatal: Mario falling uma vez antes do respawn. Áudio simulado.

@@ -118,6 +118,7 @@
 #include <math.h>               /* sinf, cosf, floorf, sqrtf, ceilf */
 #include <ctype.h>              /* tolower */
 #include <time.h>               /* time, para a semente do rand */
+#include "semana11_fx.h"
 
 #define PI 3.14159265f
 #define INFINITO 1e30f          /* "nunca": distância de um eixo paralelo ao raio */
@@ -422,7 +423,7 @@ static int emissaoDemo = 0;
 static int texturaDoBloco(int tipo);
 static void inicializaTexturas(void);
 static void inicializaShaders(void);
-static void desenhaAgua(void);
+static void desenhaCelulaAgua(int x, int y, int z);
 static void desenhaFogo(void);
 
 /* acesso à matriz */
@@ -994,57 +995,40 @@ void casinhaEm(int x, int z)
 
 /* Desenha um item como uma imagem que acompanha a direção da câmera.
    Liga o teste de alfa, e quem chama (desenhaItens) o desliga no fim. */
+/* Semana 8: geometria comum do billboard, reutilizada pelas particulas. */
+void desenhaBillboard(float meiaLargura, float base, float topo,
+                      int texturizado, float s0, float t0, float lado)
+{
+    glPushMatrix();
+    glRotatef(-yaw, 0.0f, 1.0f, 0.0f);
+    glBegin(GL_QUADS);
+    if (texturizado) glTexCoord2f(s0, t0 + lado);
+    glVertex3f(-meiaLargura, base, 0.0f);
+    if (texturizado) glTexCoord2f(s0 + lado, t0 + lado);
+    glVertex3f(meiaLargura, base, 0.0f);
+    if (texturizado) glTexCoord2f(s0 + lado, t0);
+    glVertex3f(meiaLargura, topo, 0.0f);
+    if (texturizado) glTexCoord2f(s0, t0);
+    glVertex3f(-meiaLargura, topo, 0.0f);
+    glEnd();
+    glPopMatrix();
+}
+
 void desenhaItem(int celula)
 {
-    float s0, t0, lado;
-    float largura = 0.45f;
-
-    glPushMatrix();
-
-    /* Gira o item para acompanhar a direção horizontal da câmera */
-    glRotatef(-yaw, 0.0f, 1.0f, 0.0f);
-
-    if (celula != SEM_TEXTURA) {
+    float s0=0, t0=0, lado=0;
+    int texturizado = celula != SEM_TEXTURA;
+    if (texturizado) {
         coordenadasDaCelula(celula, &s0, &t0, &lado);
-
         glEnable(GL_TEXTURE_2D);
         glColor3f(1.0f, 1.0f, 1.0f);
-
-        glEnable(GL_ALPHA_TEST);
-        glAlphaFunc(GL_GREATER, 0.5f);
-
-        glBegin(GL_QUADS);
-            glTexCoord2f(s0, t0 + lado);
-            glVertex3f(-largura, 0.0f, 0.0f);
-
-            glTexCoord2f(s0 + lado, t0 + lado);
-            glVertex3f(largura, 0.0f, 0.0f);
-
-            glTexCoord2f(s0 + lado, t0);
-            glVertex3f(largura, 0.7f, 0.0f);
-
-            glTexCoord2f(s0, t0);
-            glVertex3f(-largura, 0.7f, 0.0f);
-        glEnd();
-    }
-    else {
-        /* Maçã provisória: um desenho vermelho */
+    } else {
         glDisable(GL_TEXTURE_2D);
         glColor3f(0.85f, 0.05f, 0.05f);
-
-        glEnable(GL_ALPHA_TEST);
-        glAlphaFunc(GL_GREATER, 0.5f);
-
-        glBegin(GL_QUADS);
-            glVertex3f(-largura, 0.0f, 0.0f);
-            glVertex3f(largura, 0.0f, 0.0f);
-            glVertex3f(largura, 0.7f, 0.0f);
-            glVertex3f(-largura, 0.7f, 0.0f);
-        glEnd();
     }
-
-    glPopMatrix();
-
+    glEnable(GL_ALPHA_TEST);
+    glAlphaFunc(GL_GREATER, 0.5f);
+    desenhaBillboard(0.45f, 0.0f, 0.7f, texturizado, s0, t0, lado);
     glColor3f(1.0f, 1.0f, 1.0f);
     glEnable(GL_FOG);
     glEnable(GL_LIGHTING);
@@ -1228,26 +1212,47 @@ int listaTransparentes(float olhoX, float olhoY, float olhoZ,
 /* continuar escondido. Ao final, a escrita volta.                    */
 /* ------------------------------------------------------------------ */
 
-static BlocoTransparente transparentes[MAX_TRANSPARENTES];
-
+/* Semana 11: ordenação única por profundidade no espaço da câmera.
+   Centros de primitivas são uma aproximação para superfícies que se cruzam. */
+typedef struct { float profundidade; int tipo, x,y,z,indice; } S11Transparente;
+static S11Transparente filaS11[MAX_TRANSPARENTES+S11_CAPACIDADE+1];
+static int ordemS11(const void *a,const void *b) {
+    float da=((const S11Transparente*)a)->profundidade;
+    float db=((const S11Transparente*)b)->profundidade;
+    return (da<db)-(da>db);
+}
+static float profundidadeS11(const GLfloat *m,float x,float y,float z) {
+    return -(m[2]*x+m[6]*y+m[10]*z+m[14]);
+}
 void desenhaTransparentes(void)
 {
-    float olhoX, olhoY, olhoZ;
-    int n, i;
-
-    posicaoDoOlho(&olhoX, &olhoY, &olhoZ);
-    n = listaTransparentes(olhoX, olhoY, olhoZ, transparentes);
-
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glDepthMask(GL_FALSE);
-
-    for (i = 0; i < n; i++)
-        blocoEm(blocoNoMundo(transparentes[i].x, transparentes[i].y, transparentes[i].z),
-                transparentes[i].x, transparentes[i].y, transparentes[i].z);
-
-    glDepthMask(GL_TRUE);
-    glDisable(GL_BLEND);
+    GLfloat m[16]; int n=0;
+    glGetFloatv(GL_MODELVIEW_MATRIX,m);
+    for(int x=0;x<LADO;x++)for(int y=0;y<ALTURA_MUNDO;y++)for(int z=0;z<LADO;z++) {
+        int tipo=mundo[x][y][z];
+        if(passadaDoBloco(tipo)!=PASSADA_TRANSLUCIDA)continue;
+        int shader=tipo==AGUA && shadersDisponiveis && programaAgua;
+        if(shader && y+1<ALTURA_MUNDO && mundo[x][y+1][z]==AGUA)continue;
+        filaS11[n++]=(S11Transparente){profundidadeS11(m,x+.5f,y+(shader?1.f:.5f),z+.5f),shader?1:0,x,y,z,0};
+    }
+    for(int i=0;i<S11_CAPACIDADE;i++) {
+        float x,y,z;
+        if(s11_posicao_transparente(i,&x,&y,&z))
+            filaS11[n++]=(S11Transparente){profundidadeS11(m,x,y,z),2,0,0,0,i};
+    }
+    if(shadersDisponiveis && programaFogo)
+        filaS11[n++]=(S11Transparente){profundidadeS11(m,10.5f,(float)alturaDoTerreno(10,10)+1.8f,10.5f),3,0,0,0,0};
+    qsort(filaS11,n,sizeof filaS11[0],ordemS11);
+    glPushAttrib(GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_CURRENT_BIT|GL_TEXTURE_BIT);
+    for(int i=0;i<n;i++) {
+        S11Transparente *q=&filaS11[i];
+        glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glDepthMask(GL_FALSE);
+        if(q->tipo==0) blocoEm(blocoNoMundo(q->x,q->y,q->z),q->x,q->y,q->z);
+        else if(q->tipo==1) desenhaCelulaAgua(q->x,q->y,q->z);
+        else if(q->tipo==2) s11_draw_transparente(q->indice);
+        else desenhaFogo();
+    }
+    glPopAttrib();
 }
 
 /* ------------------------------------------------------------------ */
@@ -1578,18 +1583,16 @@ static void inicializaShaders(void)
     } else fprintf(stderr,"Aviso: nao foi possivel iniciar todos os shaders.\n");
 }
 
-static void desenhaAgua(void)
+static void desenhaCelulaAgua(int x,int y,int z)
 {
-    int x,y,z,i,j;
+    int i,j;
     float tempo=glutGet(GLUT_ELAPSED_TIME)/1000.0f;
     if (!shadersDisponiveis || !programaAgua) return;
+    glPushAttrib(GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_CURRENT_BIT|GL_TEXTURE_BIT);
     glUseProgram(programaAgua); glUniform1f(tempoAguaLoc,tempo);
     glUniform1f(luzAguaLoc,brilhoDoCeu);
     glDisable(GL_LIGHTING); glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
-    for(x=0;x<LADO;x++) for(y=0;y<ALTURA_MUNDO;y++) for(z=0;z<LADO;z++)
-        if(mundo[x][y][z]==AGUA &&
-           (y+1>=ALTURA_MUNDO || mundo[x][y+1][z]!=AGUA)) {
             glBegin(GL_QUADS);
             for(i=0;i<4;i++) for(j=0;j<4;j++) {
                 float x0=x+i/4.0f,x1=x+(i+1)/4.0f;
@@ -1600,8 +1603,7 @@ static void desenhaAgua(void)
                 glTexCoord2f((i+1)/4.0f,j/4.0f); glVertex3f(x1,y+1,z0);
             }
             glEnd();
-        }
-    glDepthMask(GL_TRUE); glDisable(GL_BLEND); glUseProgram(0); glEnable(GL_LIGHTING);
+    glUseProgram(0); glPopAttrib();
 }
 
 static void desenhaFogo(void)
@@ -2846,7 +2848,7 @@ void desenhaContorno(void)
 
 /* Botão esquerdo: a célula atingida vira ar e um item do mesmo tipo
    aparece no meio dela. Cai se não houver apoio embaixo. */
-void quebraBloco(void)
+void s11_original_quebraBloco(void)
 {
     int tipo = blocoNoMundo(alvo.x, alvo.y, alvo.z);
 
@@ -2859,7 +2861,7 @@ void quebraBloco(void)
    estiver livre (ar ou água) e nenhuma caixa ficar presa dentro dele.
    O teste é o da colisão: coloca, pergunta se a caixa do personagem
    (e as dos inimigos) ainda cabe, e desfaz se não couber. */
-void colocaBlocoMirado(void)
+void s11_original_colocaBlocoMirado(void)
 {
     int tipo = tiposItens[itemSelecionado];
     int anterior, ok, i;
@@ -2933,7 +2935,7 @@ void criaItem(int tipo, float x, float y, float z)
    g x dt, a posição recebe v x dt, e a colisão vertical apoia o item no
    topo do bloco. A remoção troca o item recolhido pelo último do vetor,
    sem deixar buraco; por isso o índice só avança quando nada é removido. */
-void atualizaItens(float dt)
+void s11_original_atualizaItens(float dt)
 {
     int i = 0;
 
@@ -2962,6 +2964,7 @@ void atualizaItens(float dt)
 
         if (it->idade >= ATRASO_COLETA &&
             dx * dx + dy * dy + dz * dz < RAIO_COLETA * RAIO_COLETA) {
+            s11_collect(it->x,it->y,it->z);
             contagem[it->tipo]++;
             tituloSujo = 1;
             itens[i] = itens[--numItens];   /* sai do vetor; não avança i */
@@ -3237,6 +3240,7 @@ void atualizaInimigos(float dt)
             vidaJogador -= DANO_CONTATO;
             invulnerabilidade = INVULNERAVEL_TEMPO;
             tituloSujo = 1;
+            s11_dano_jogador(vidaJogador <= 0); /* um som por dano efetivo */
             if (vidaJogador <= 0) {
                 reapareceJogador();
                 return;                     /* o vetor foi esvaziado */
@@ -3247,7 +3251,7 @@ void atualizaInimigos(float dt)
 
 /* Golpe do jogador: tira vida e empurra o inimigo para longe do jogador,
    com um saltinho. Sem vida, ele sai do vetor e deixa um item. */
-void atacaInimigo(int i)
+void s11_original_atacaInimigo(int i)
 {
     Inimigo *e = &inimigos[i];
     float dx = e->x - jogadorX, dz = e->z - jogadorZ;
@@ -3648,7 +3652,21 @@ int ultimoTempo = 0;    /* tempo da atualização anterior, em ms */
 float faseCaminhada = 0.0f;      /* radianos; avança com a distância andada */
 float amplitudeCaminhada = 0.0f; /* 0 parado, 1 andando; suaviza o balanço */
 
-void atualiza(void)
+/* Material de apoio: centro primeiro, depois as células da caixa dos pés. */
+static int s11_material_apoio(void) {
+    int y=(int)floorf(jogadorY-.09f), x=(int)floorf(jogadorX),z=(int)floorf(jogadorZ);
+    int t=blocoNoMundo(x,y,z);
+    if(t!=VAZIO && t!=AGUA && t!=PLANTA) return t;
+    float meia=LARGURA_JOGADOR*.5f;
+    for(int a=(int)floorf(jogadorX-meia);a<=(int)floorf(jogadorX+meia-.001f);a++)
+        for(int b=(int)floorf(jogadorZ-meia);b<=(int)floorf(jogadorZ+meia-.001f);b++) {
+            t=blocoNoMundo(a,y,b);
+            if(t!=VAZIO && t!=AGUA && t!=PLANTA) return t;
+        }
+    return VAZIO;
+}
+
+void s11_original_atualiza(void)
 {
     int agora = glutGet(GLUT_ELAPSED_TIME);
 #if DEMO_UI_PAUSE_CLOCK
@@ -3679,6 +3697,7 @@ void atualiza(void)
         return;
     }
 
+    if (dt <= 0.0f) return; /* evita simulação sem avanço temporal */
     anguloSol += (360.0f / duracaoCiclo) * dt;
     if (anguloSol >= 360.0f) anguloSol -= 360.0f;
 
@@ -3710,14 +3729,23 @@ void atualiza(void)
        com o personagem apoiado. A cada atualização, a velocidade recebe
        a gravidade vezes dt e a posição recebe a velocidade vezes dt (uma
        integração numérica). A velocidade de queda é limitada. */
-    if (teclas[' '] && jogadorNoChao)
+    if (teclas[' '] && jogadorNoChao) {
         velocidadeY = VELOCIDADE_PULO;
+        s11_jump(jogadorX,jogadorY,jogadorZ);
+    }
     velocidadeY -= GRAVIDADE * dt;
     if (velocidadeY < -VELOCIDADE_QUEDA_MAXIMA)
         velocidadeY = -VELOCIDADE_QUEDA_MAXIMA;
 
     float antesX = jogadorX, antesZ = jogadorZ;
+    /* Captura o impacto ANTES de moveJogador zerar a velocidade vertical. */
+    int estavaNoChao = jogadorNoChao;
+    float velocidadeImpacto = velocidadeY;
     moveJogador(mx * passo, velocidadeY * dt, mz * passo);
+    if (!estavaNoChao && jogadorNoChao && velocidadeImpacto < -2.0f) {
+        int solo = s11_material_apoio();
+        if (solo != AGUA && solo != VAZIO) s11_land(jogadorX,jogadorY,jogadorZ,solo);
+    }
 
     /* animação: quanto o personagem realmente andou no chão (a colisão
        pode ter recusado parte do movimento) */
@@ -4440,9 +4468,8 @@ void desenha(void)
             desenhaInimigo(&inimigos[i]);
         if (modoCamera == TERCEIRA_PESSOA)
             desenhaJogador();
-        desenhaTransparentes();
-        desenhaAgua();
-        desenhaFogo();
+        s11_draw(1); /* fragmentos opacos, antes da transparência */
+        desenhaTransparentes(); /* água, vidro, fogo e partículas na mesma fila */
         desenhaContorno();                  /* depois da cena, por cima */
     }
 
@@ -4574,6 +4601,96 @@ int main(int argc, char **argv)
     ultimoTempo = glutGet(GLUT_ELAPSED_TIME);
     inicioContagem = ultimoTempo;
 
+    s11_init();
+    atexit(s11_shutdown);
     glutMainLoop();                         /* laço principal: só sai com Q no menu */
     return 0;
+}
+
+/* ===============================================================
+ * SEMANA 11 — HOOKS DE EVENTOS, SEM ALTERAR AS ROTINAS ORIGINAIS
+ * =============================================================== */
+/* A fonte da agua acompanha a celula de agua mais proxima ao jogador.
+   Evita fixar o som em coordenadas que nao contem agua no mundo. */
+static void s11_fonte_agua(float px,float py,float pz,float *ax,float *ay,float *az) {
+    static float ultima[3]={NAN,NAN,NAN};
+    static int proximaBusca=0;
+    int agora=glutGet(GLUT_ELAPSED_TIME);
+    if(agora>=proximaBusca) {
+        int x,y,z;
+        float dMelhor=1e20f;
+        proximaBusca=agora+250;
+        ultima[0]=ultima[1]=ultima[2]=NAN;
+        for(x=0;x<LADO;x++)for(z=0;z<LADO;z++)for(y=0;y<ALTURA_MUNDO;y++) {
+            float dx,dy,dz,d;
+            if(mundo[x][y][z]!=AGUA)continue;
+            if(y+1<ALTURA_MUNDO && mundo[x][y+1][z]==AGUA)continue;
+            dx=x+.5f-px;dy=y+1.0f-py;dz=z+.5f-pz;
+            d=dx*dx+dy*dy+dz*dz;
+            if(d<dMelhor){dMelhor=d;ultima[0]=x+.5f;ultima[1]=y+1.f;ultima[2]=z+.5f;}
+        }
+    }
+    *ax=ultima[0];*ay=ultima[1];*az=ultima[2];
+}
+void quebraBloco(void) {
+    int x=alvo.x, y=alvo.y, z=alvo.z, antigo=0, valido=0;
+    if(alvo.acertou && dentroDoMundo(x,y,z)){
+        valido=1; antigo=mundo[x][y][z];
+    }
+    s11_original_quebraBloco();
+    if(valido && antigo!=VAZIO && mundo[x][y][z]==VAZIO)
+        s11_break(antigo,(float)x,(float)y,(float)z);
+}
+void colocaBlocoMirado(void) {
+    int x=alvo.ax, y=alvo.ay, z=alvo.az, antigo=0, valido=0;
+    if(alvo.acertou && dentroDoMundo(x,y,z)) {
+        valido=1; antigo=mundo[x][y][z];
+    }
+    s11_original_colocaBlocoMirado();
+    if(valido && (antigo==VAZIO || antigo==AGUA) && mundo[x][y][z]!=antigo)
+        s11_place(mundo[x][y][z],(float)x,(float)y,(float)z);
+}
+void atacaInimigo(int i) {
+    int vida=-1, antesNum=numInimigos; float x=0,y=0,z=0;
+    if(i>=0 && i<numInimigos){
+        vida=inimigos[i].vida;
+        x=inimigos[i].x;y=inimigos[i].y+1.0f;z=inimigos[i].z;
+    }
+    s11_original_atacaInimigo(i);
+    if(vida>0 && (numInimigos<antesNum || (i<numInimigos && inimigos[i].vida<vida)))
+        s11_hit(x,y,z);
+}
+void atualizaItens(float dt) {
+    s11_original_atualizaItens(dt);
+}
+void atualiza(void) {
+    static int ultimoMs=0;
+    float dx,dy,dz;
+    int ms=glutGet(GLUT_ELAPSED_TIME), chao, tipo, agua;
+    float dt=ultimoMs ? (ms-ultimoMs)*.001f : .016f;
+    ultimoMs=ms;
+    if(dt<0)dt=0;if(dt>.1f)dt=.1f;
+    s11_original_atualiza();
+    if(estadoJogo!=ESTADO_JOGANDO || modoDemonstracao) { s11_audio_pause(); return; }
+    direcaoDoOlhar(&dx,&dy,&dz);
+    chao=jogadorNoChao;
+    tipo=s11_material_apoio();
+    agua=(blocoNoMundo((int)floorf(jogadorX),(int)floorf(jogadorY+.1f),(int)floorf(jogadorZ))==AGUA ||
+          blocoNoMundo((int)floorf(jogadorX),(int)floorf(jogadorY-.15f),(int)floorf(jogadorZ))==AGUA);
+    /* O ouvinte corresponde a posicao REAL da camera, inclusive na terceira pessoa. */
+    {
+        float cx,cy,cz,wx,wy,wz;
+        posicaoDoOlho(&cx,&cy,&cz);
+        if(modoCamera==TERCEIRA_PESSOA) {
+            float vy=(jogadorY+ALTURA_OLHOS+dy*DISTANCIA_CAMERA)-cy;
+            float vx=jogadorX-cx, vz=jogadorZ-cz;
+            float len=sqrtf(vx*vx+vy*vy+vz*vz);
+            if(len>0.0001f) {dx=vx/len;dy=vy/len;dz=vz/len;}
+        }
+        s11_fonte_agua(cx,cy,cz,&wx,&wy,&wz);
+        s11_update(dt,jogadorX,jogadorY,jogadorZ,cx,cy,cz,dx,dy,dz,
+                   agua?AGUA:tipo,chao,1.0f-suave((sinf(anguloSol*PI/180.0f)+.15f)/.35f), GRAVIDADE,
+                   10.5f,(float)alturaDoTerreno(10,10)+1.0f,10.5f,
+                   wx,wy,wz);
+    }
 }
