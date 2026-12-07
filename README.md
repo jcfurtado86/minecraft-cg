@@ -1,6 +1,8 @@
 # minecraft-cg
 
-![Demonstração: menu principal, o personagem recolhe itens, quebra blocos e monta uma torre de pedra pela barra de itens, pula, enfrenta zumbis à noite sob a lâmpada, perdendo corações de vida, e abre o menu de pausa](midia/demo-coracoes.webp)
+![Demonstração: menu principal; o início com a casinha de vidro e a fogueira soltando fumaça; um ponto distante do mundo gerado, com montanhas nevadas; um lago com praia, onde o personagem quebra blocos, que soltam fragmentos, monta uma torre de pedra e pula; a noite no início, com zumbis sob a lâmpada e corações se esvaziando; e o menu de pausa](midia/demo-mundo-procedural.webp)
+
+O vídeo não tem som; o áudio da semana 11 só se ouve rodando o jogo.
 
 Um jogo no estilo Minecraft feito em C com OpenGL, como material da disciplina de Computação Gráfica. Quase tudo usa o pipeline fixo; só a água e a fogueira usam shaders GLSL.
 
