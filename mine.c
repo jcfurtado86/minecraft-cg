@@ -1,7 +1,7 @@
 /*
  * Projeto Minecraft
  *
- * Reúne o que foi visto nas semanas 1 a 10, na aula de texturas e
+ * Reúne o que foi visto nas semanas 1 a 12, na aula de texturas e
  * transparência e na de iluminação:
  *   Semana 1: janela, laço principal, tempo de quadro, FPS, ESC
  *   Semana 2: primitivas (GL_QUADS) e cor por face
@@ -35,6 +35,11 @@
  *   Semana 10: interface 2D sobre a cena: menu principal, pausa e
  *             instruções como estados do jogo, botões com o mouse, mira,
  *             barra de nove itens com miniaturas 3D e informações em tela
+ *   Semana 11: áudio digital e partículas. Sons dos eventos com
+ *             variantes, passos por material, sons contínuos de fogo e
+ *             água posicionais (miniaudio.h), ambiente de dia e noite;
+ *             fragmentos, fumaça, faíscas, respingos e poeira como
+ *             billboards, na mesma fila ordenada do vidro e da fogueira
  *   Semana 12: geração procedural. Terreno por ruído de valor com
  *             oitavas a partir de uma semente; água até o nível do mar e
  *             areia nas margens; árvores e flores espalhadas por hash; o
@@ -50,7 +55,8 @@
  *
  * Arquivos lidos da pasta atual (o jogo precisa ser rodado da pasta do
  * projeto): atlas.ppm (texturas dos blocos), sol.ppm e lua.ppm (astros)
- * e as imagens .ppm de assets/ui (logotipo, subtítulo e versão do menu).
+ * as imagens .ppm de assets/ui (logotipo, subtítulo e versão do menu) e
+ * os sons .wav de sons/.
  *
  * Eixos do mundo:
  *   x  esquerda para a direita, sem limite (também negativo)
@@ -85,16 +91,18 @@
  * Organização do arquivo, de cima para baixo:
  *   constantes, declarações antecipadas, texturas e transparência,
  *   iluminação, texturas procedurais e shaders, mundo, colisão, câmera,
- *   seleção e edição de blocos, itens, inimigos, dia e noite, entrada,
+ *   seleção e edição de blocos, itens, inimigos, dia e noite, áudio e
+ *   partículas, entrada,
  *   menu e interface, mira e, no fim, desenho do quadro e main()
  *
  * Compilar e rodar (Linux):
- *   gcc mine.c -o mine -lGLEW -lGL -lGLU -lglut -lm && ./mine
+ *   gcc mine.c -o mine -lGLEW -lGL -lGLU -lglut -lm -lpthread -ldl && ./mine
  *
  * Compilar e rodar (Windows, MinGW-w64 com freeglut e GLEW; o windres
  * embute o ícone):
  *   windres mine.rc -O coff -o mine.res.o
- *   gcc mine.c mine.res.o -o mine.exe -lglew32 -lfreeglut -lopengl32 -lglu32 -lm
+ *   gcc mine.c mine.res.o -o mine.exe -lglew32 -lfreeglut -lopengl32 -lglu32 \
+ *       -lwinmm -lole32 -luuid -lm
  *   mine.exe
  *
  * A semente do mundo é o primeiro argumento (sem ele, SEMENTE_PADRAO):
@@ -102,7 +110,9 @@
  *
  * Compilar e rodar (macOS, com a GLUT da Apple; sem roda do mouse):
  *   clang mine.c -o mine -framework OpenGL -framework GLUT \
- *         -framework ApplicationServices -lm && ./mine
+ *         -framework ApplicationServices -lpthread -lm && ./mine
+ *
+ * Sem áudio (sem a miniaudio): acrescente -DS11_SEM_AUDIO.
  */
 
 #ifdef _WIN32
@@ -130,6 +140,39 @@
 #include <math.h>               /* sinf, cosf, floorf, sqrtf, ceilf */
 #include <ctype.h>              /* tolower */
 #include <time.h>               /* time, para a semente do rand */
+#include <string.h>             /* strcmp, memset */
+#include <stdint.h>             /* uint32_t */
+
+/* Semana 11: áudio pela miniaudio, biblioteca de um arquivo só (domínio
+   público ou MIT-0, https://github.com/mackron/miniaudio). Com
+   -DS11_SEM_AUDIO o jogo compila sem ela: as funções abaixo só fingem
+   que não há dispositivo de som, e as partículas continuam. */
+#ifdef S11_SEM_AUDIO
+#define MA_SUCCESS 0
+#define MA_TRUE 1
+#define MA_FALSE 0
+typedef int ma_result;
+typedef struct { int sem_audio; } ma_engine;
+typedef struct { int sem_audio; } ma_sound;
+static ma_result ma_engine_init(void *o, ma_engine *m) { (void)o; (void)m; return -1; }
+static void ma_engine_uninit(ma_engine *m) { (void)m; }
+static ma_result ma_engine_play_sound(ma_engine *m, const char *f, void *x) { (void)m; (void)f; (void)x; return -1; }
+static ma_result ma_sound_init_from_file(ma_engine *m, const char *f, unsigned a, void *b, void *c, ma_sound *s) { (void)m; (void)f; (void)a; (void)b; (void)c; (void)s; return -1; }
+static void ma_sound_set_looping(ma_sound *m, int b) { (void)m; (void)b; }
+static void ma_sound_set_volume(ma_sound *m, float b) { (void)m; (void)b; }
+static void ma_sound_set_spatialization_enabled(ma_sound *m, int b) { (void)m; (void)b; }
+static void ma_sound_set_min_distance(ma_sound *m, float v) { (void)m; (void)v; }
+static void ma_sound_set_max_distance(ma_sound *m, float v) { (void)m; (void)v; }
+static void ma_sound_set_rolloff(ma_sound *m, float v) { (void)m; (void)v; }
+static void ma_sound_set_position(ma_sound *m, float x, float y, float z) { (void)m; (void)x; (void)y; (void)z; }
+static void ma_engine_listener_set_position(ma_engine *m, int i, float x, float y, float z) { (void)m; (void)i; (void)x; (void)y; (void)z; }
+static void ma_engine_listener_set_direction(ma_engine *m, int i, float x, float y, float z) { (void)m; (void)i; (void)x; (void)y; (void)z; }
+static ma_result ma_sound_start(ma_sound *m) { (void)m; return -1; }
+static void ma_sound_uninit(ma_sound *m) { (void)m; }
+#else
+#define MINIAUDIO_IMPLEMENTATION
+#include "miniaudio.h"
+#endif
 
 #define PI 3.14159265f
 #define INFINITO 1e30f          /* "nunca": distância de um eixo paralelo ao raio */
@@ -510,6 +553,32 @@ static void inicializaTexturas(void);
 static void inicializaShaders(void);
 static void desenhaAgua(void);
 static void desenhaFogo(void);
+
+/* Semana 11: áudio e partículas (ver ÁUDIO E PARTÍCULAS) */
+#define S11_CAPACIDADE 768          /* partículas vivas ao mesmo tempo */
+int  s11_init(void);
+void s11_shutdown(void);
+void s11_audio_pause(void);
+void s11_update(float dt, float x, float y, float z,
+                float cx, float cy, float cz,
+                float dx, float dy, float dz, int blocoPes,
+                int noChao, float noiteMix, float gravidade,
+                float fx, float fy, float fz,
+                float ax, float ay, float az);
+void s11_draw_opacas(void);
+int  s11_posicao_transparente(int i, float *x, float *y, float *z);
+void s11_draw_transparente(int i);
+void s11_break(int tipo, float x, float y, float z);
+void s11_place(int tipo, float x, float y, float z);
+void s11_jump(float x, float y, float z);
+void s11_collect(float x, float y, float z);
+void s11_hit(float x, float y, float z);
+void s11_dano_jogador(int fatal);
+void s11_splash(float x, float y, float z);
+void s11_land(float x, float y, float z, int blocoPes);
+/* billboard: geometria dos itens da semana 8, também usada pelas partículas */
+void desenhaBillboard(float meiaLargura, float base, float topo,
+                      int texturizado, float s0, float t0, float lado);
 
 /* geração procedural (semana 12) */
 static float suave(float t);        /* 3t^2 - 2t^3, definida em CÂMERA */
@@ -1117,57 +1186,43 @@ void casinhaEm(int x, int z)
 
 /* Desenha um item como uma imagem que acompanha a direção da câmera.
    Liga o teste de alfa, e quem chama (desenhaItens) o desliga no fim. */
+/* Semana 11: a geometria do billboard sai de desenhaItem para ser
+   reaproveitada pelas partículas. Um quadrado vertical, girado pelo yaw
+   da câmera, de base a topo em y e de -meiaLargura a meiaLargura em x. */
+void desenhaBillboard(float meiaLargura, float base, float topo,
+                      int texturizado, float s0, float t0, float lado)
+{
+    glPushMatrix();
+    glRotatef(-yaw, 0.0f, 1.0f, 0.0f);      /* acompanha a direção da câmera */
+    glBegin(GL_QUADS);
+    if (texturizado) glTexCoord2f(s0, t0 + lado);
+    glVertex3f(-meiaLargura, base, 0.0f);
+    if (texturizado) glTexCoord2f(s0 + lado, t0 + lado);
+    glVertex3f(meiaLargura, base, 0.0f);
+    if (texturizado) glTexCoord2f(s0 + lado, t0);
+    glVertex3f(meiaLargura, topo, 0.0f);
+    if (texturizado) glTexCoord2f(s0, t0);
+    glVertex3f(-meiaLargura, topo, 0.0f);
+    glEnd();
+    glPopMatrix();
+}
+
 void desenhaItem(int celula)
 {
-    float s0, t0, lado;
-    float largura = 0.45f;
+    float s0 = 0, t0 = 0, lado = 0;
+    int texturizado = celula != SEM_TEXTURA;
 
-    glPushMatrix();
-
-    /* Gira o item para acompanhar a direção horizontal da câmera */
-    glRotatef(-yaw, 0.0f, 1.0f, 0.0f);
-
-    if (celula != SEM_TEXTURA) {
+    if (texturizado) {
         coordenadasDaCelula(celula, &s0, &t0, &lado);
-
         glEnable(GL_TEXTURE_2D);
         glColor3f(1.0f, 1.0f, 1.0f);
-
-        glEnable(GL_ALPHA_TEST);
-        glAlphaFunc(GL_GREATER, 0.5f);
-
-        glBegin(GL_QUADS);
-            glTexCoord2f(s0, t0 + lado);
-            glVertex3f(-largura, 0.0f, 0.0f);
-
-            glTexCoord2f(s0 + lado, t0 + lado);
-            glVertex3f(largura, 0.0f, 0.0f);
-
-            glTexCoord2f(s0 + lado, t0);
-            glVertex3f(largura, 0.7f, 0.0f);
-
-            glTexCoord2f(s0, t0);
-            glVertex3f(-largura, 0.7f, 0.0f);
-        glEnd();
-    }
-    else {
-        /* Maçã provisória: um desenho vermelho */
+    } else {                                /* maçã provisória: vermelha */
         glDisable(GL_TEXTURE_2D);
         glColor3f(0.85f, 0.05f, 0.05f);
-
-        glEnable(GL_ALPHA_TEST);
-        glAlphaFunc(GL_GREATER, 0.5f);
-
-        glBegin(GL_QUADS);
-            glVertex3f(-largura, 0.0f, 0.0f);
-            glVertex3f(largura, 0.0f, 0.0f);
-            glVertex3f(largura, 0.7f, 0.0f);
-            glVertex3f(-largura, 0.7f, 0.0f);
-        glEnd();
     }
-
-    glPopMatrix();
-
+    glEnable(GL_ALPHA_TEST);
+    glAlphaFunc(GL_GREATER, 0.5f);
+    desenhaBillboard(0.45f, 0.0f, 0.7f, texturizado, s0, t0, lado);
     glColor3f(1.0f, 1.0f, 1.0f);
     glEnable(GL_FOG);
     glEnable(GL_LIGHTING);
@@ -1502,26 +1557,83 @@ int listaTransparentes(float olhoX, float olhoY, float olhoZ,
 /* continuar escondido. Ao final, a escrita volta.                    */
 /* ------------------------------------------------------------------ */
 
+/* Semana 11: uma fila só para tudo o que é semitransparente e não é a
+   superfície da água: blocos (vidro, e a água sem shader), partículas e
+   a fogueira, ordenados pela profundidade do centro no espaço da câmera,
+   do mais distante ao mais próximo. A superfície da água com shader vem
+   antes, pelas listas de cada pedaço (desenhaAgua): ordená-la célula a
+   célula, com milhares de células no mundo sem borda, custaria caro.
+   Centros são uma aproximação para superfícies que se cruzam. */
+
+#define FILA_BLOCO     0
+#define FILA_PARTICULA 1
+#define FILA_FOGUEIRA  2
+
+typedef struct { float profundidade; int tipo, x, y, z, indice; } ItemTransparente;
+
 static BlocoTransparente transparentes[MAX_TRANSPARENTES];
+static ItemTransparente filaTransparente[MAX_TRANSPARENTES + S11_CAPACIDADE + 1];
+
+static int maisFundoPrimeiro(const void *a, const void *b)
+{
+    float da = ((const ItemTransparente *)a)->profundidade;
+    float db = ((const ItemTransparente *)b)->profundidade;
+    return (da < db) - (da > db);
+}
+
+/* distância à frente da câmera: -z no espaço da câmera */
+static float profundidadeNaCamera(const GLfloat *m, float x, float y, float z)
+{
+    return -(m[2] * x + m[6] * y + m[10] * z + m[14]);
+}
 
 void desenhaTransparentes(void)
 {
-    float olhoX, olhoY, olhoZ;
-    int n, i;
+    float olhoX, olhoY, olhoZ, px, py, pz;
+    GLfloat m[16];
+    int n, i, total = 0;
 
+    glGetFloatv(GL_MODELVIEW_MATRIX, m);
     posicaoDoOlho(&olhoX, &olhoY, &olhoZ);
     n = listaTransparentes(olhoX, olhoY, olhoZ, transparentes);
 
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glDepthMask(GL_FALSE);
+    for (i = 0; i < n; i++) {
+        ItemTransparente *q = &filaTransparente[total++];
+        q->tipo = FILA_BLOCO;
+        q->x = transparentes[i].x; q->y = transparentes[i].y; q->z = transparentes[i].z;
+        q->profundidade = profundidadeNaCamera(m, q->x + .5f, q->y + .5f, q->z + .5f);
+    }
+    for (i = 0; i < S11_CAPACIDADE; i++)
+        if (s11_posicao_transparente(i, &px, &py, &pz)) {
+            ItemTransparente *q = &filaTransparente[total++];
+            q->tipo = FILA_PARTICULA;
+            q->indice = i;
+            q->profundidade = profundidadeNaCamera(m, px, py, pz);
+        }
+    if (shadersDisponiveis && programaFogo) {
+        ItemTransparente *q = &filaTransparente[total++];
+        q->tipo = FILA_FOGUEIRA;
+        q->profundidade = profundidadeNaCamera(m, 10.5f,
+                              (float)alturaDoTerreno(10, 10) + 1.8f, 10.5f);
+    }
+    qsort(filaTransparente, total, sizeof filaTransparente[0], maisFundoPrimeiro);
 
-    for (i = 0; i < n; i++)
-        blocoEm(blocoNoMundo(transparentes[i].x, transparentes[i].y, transparentes[i].z),
-                transparentes[i].x, transparentes[i].y, transparentes[i].z);
+    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT |
+                 GL_CURRENT_BIT | GL_TEXTURE_BIT);
+    for (i = 0; i < total; i++) {
+        ItemTransparente *q = &filaTransparente[i];
 
-    glDepthMask(GL_TRUE);
-    glDisable(GL_BLEND);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+        if (q->tipo == FILA_BLOCO)
+            blocoEm(blocoNoMundo(q->x, q->y, q->z), q->x, q->y, q->z);
+        else if (q->tipo == FILA_PARTICULA)
+            s11_draw_transparente(q->indice);
+        else
+            desenhaFogo();
+    }
+    glPopAttrib();
 }
 
 /* ------------------------------------------------------------------ */
@@ -3586,6 +3698,8 @@ void quebraBloco(void)
 
     colocaBloco(VAZIO, alvo.x, alvo.y, alvo.z);
     registraAlteracao(alvo.x, alvo.y, alvo.z, VAZIO);   /* lembrada ao regerar */
+    if (tipo != VAZIO)                      /* som e fragmentos (semana 11) */
+        s11_break(tipo, (float)alvo.x, (float)alvo.y, (float)alvo.z);
     criaItem(tipo, alvo.x + 0.5f, alvo.y + 0.5f - LADO_ITEM / 2.0f, alvo.z + 0.5f);
     atualizaMira();                         /* há outra coisa sob a mira agora */
 }
@@ -3616,6 +3730,7 @@ void colocaBlocoMirado(void)
         return;
     }
     registraAlteracao(alvo.ax, alvo.ay, alvo.az, tipo);  /* lembrada ao regerar */
+    s11_place(tipo, (float)alvo.ax, (float)alvo.ay, (float)alvo.az);  /* som */
 
     if (CONSOME_ITENS) {
         contagem[tipo]--;
@@ -3698,6 +3813,7 @@ void atualizaItens(float dt)
 
         if (it->idade >= ATRASO_COLETA &&
             dx * dx + dy * dy + dz * dz < RAIO_COLETA * RAIO_COLETA) {
+            s11_collect(it->x, it->y, it->z);
             contagem[it->tipo]++;
             tituloSujo = 1;
             itens[i] = itens[--numItens];   /* sai do vetor; não avança i */
@@ -3975,6 +4091,7 @@ void atualizaInimigos(float dt)
             vidaJogador -= DANO_CONTATO;
             invulnerabilidade = INVULNERAVEL_TEMPO;
             tituloSujo = 1;
+            s11_dano_jogador(vidaJogador <= 0); /* um som por dano efetivo */
             if (vidaJogador <= 0) {
                 reapareceJogador();
                 return;                     /* o vetor foi esvaziado */
@@ -3993,6 +4110,7 @@ void atacaInimigo(int i)
 
     if (distancia < 0.001f) { dx = 0.0f; dz = -1.0f; distancia = 1.0f; }
 
+    s11_hit(e->x, e->y + 1.0f, e->z);       /* som e fragmentos (semana 11) */
     e->vida -= DANO_ATAQUE;
     e->ferido = 0.3f;
     e->kx = dx / distancia * RECUO_HORIZONTAL;
@@ -4063,6 +4181,423 @@ void desenhaInimigo(const Inimigo *e)
 int ehNoite(void)
 {
     return sinf(anguloSol * PI / 180.0f) < -0.15f;
+}
+
+
+/* ================================================================== */
+/* ÁUDIO E PARTÍCULAS (semana 11)                                     */
+/*                                                                    */
+/* Sons dos eventos do jogo (quebrar, colocar, pular, recolher,       */
+/* atingir, levar dano), passos conforme o material sob os pés, sons  */
+/* contínuos de fogo e água que vêm da posição deles (áudio           */
+/* posicional) e ambiente de dia e de noite. O áudio usa a miniaudio  */
+/* (miniaudio.h, biblioteca de um arquivo só, domínio público ou      */
+/* MIT-0, https://github.com/mackron/miniaudio). Os WAV ficam em      */
+/* sons/; origem e créditos em ORIGEM_E_LICENCAS.md e                 */
+/* FONTES_DOS_SONS.md.                                                */
+/*                                                                    */
+/* Partículas: fragmentos de bloco, fumaça e faíscas da fogueira,     */
+/* respingos na água e poeira ao aterrissar, num vetor fixo de        */
+/* S11_CAPACIDADE posições, desenhadas como billboards (a mesma       */
+/* geometria dos itens da semana 8, desenhaBillboard).                */
+/*                                                                    */
+/* Os sons são tocados nos eventos e em atualiza(), nunca no desenho. */
+/* ================================================================== */
+
+
+#define S11_FRAGMENTO 0
+#define S11_FUMACA    1
+#define S11_FAISCA    2
+#define S11_RESPINGO  3
+#define S11_POEIRA    4
+
+typedef struct {
+    float x, y, z, vx, vy, vz, vida, total, tamanho, r, g, b, alpha;
+    int tipo, vivo;
+} S11Particula;
+
+static S11Particula particulas[S11_CAPACIDADE];
+static ma_engine motorAudio;
+static ma_sound somFogo, somAgua, somDia, somNoite;
+static int audioOK = 0, loopsOK = 0;
+static float passoAntigoX = 0, passoAntigoZ = 0, passosAcumulados = 0;
+static int primeiroPasso = 1, estavaNaAgua = 0;
+static float acumuladorFogo = 0;
+static uint32_t s11_rng = 0xA11CE11u;       /* sorteio das partículas */
+static uint32_t audio_rng = 0x71A0D11u;     /* sorteio das variantes de som */
+static int ultimaVariante = -1;
+
+static float s11rand(void)
+{
+    s11_rng ^= s11_rng << 13; s11_rng ^= s11_rng >> 17; s11_rng ^= s11_rng << 5;
+    return (float)(s11_rng & 0xFFFFFFu) / 16777216.0f;
+}
+static float s11entre(float a, float b) { return a + (b - a) * s11rand(); }
+
+static void tocar(const char *arq)
+{
+    if (audioOK) {
+        ma_result r = ma_engine_play_sound(&motorAudio, arq, NULL);
+        if (r != MA_SUCCESS) fprintf(stderr, "[Semana11] WAV indisponivel: %s\n", arq);
+    }
+}
+
+/* Três variantes de cada som curto (sons/x.wav, x_2.wav, x_3.wav),
+   sem repetir a anterior; sorteio próprio, que não mexe nas partículas */
+static void tocarVar(const char *prefixo)
+{
+    char caminho[96];
+    int v;
+
+    audio_rng = 1664525u * audio_rng + 1013904223u;
+    v = (int)((audio_rng >> 16) % 3u);
+    if (v == ultimaVariante) v = (v + 1) % 3;
+    ultimaVariante = v;
+    if (v == 0) snprintf(caminho, sizeof caminho, "sons/%s.wav", prefixo);
+    else        snprintf(caminho, sizeof caminho, "sons/%s_%d.wav", prefixo, v + 1);
+    tocar(caminho);
+}
+
+static const char *materialSom(int tipo)
+{
+    switch (tipo) {
+        case PEDRA:  return "pedra";
+        case TRONCO: return "madeira";
+        case AREIA:  return "areia";
+        case NEVE:   return "neve";
+        case VIDRO:  return "vidro";
+        default:     return "grama";    /* terra, folhas e plantas: solo e vegetação */
+    }
+}
+
+/* acao: "passo", "quebrar" ou "colocar". Os sons de grama de quebrar e
+   colocar não têm o material no nome (sons/quebrar.wav) */
+static void tocarMaterial(const char *acao, int tipo)
+{
+    char prefixo[48];
+    const char *m = materialSom(tipo);
+
+    if (strcmp(acao, "passo") != 0 && strcmp(m, "grama") == 0)
+        snprintf(prefixo, sizeof prefixo, "%s", acao);
+    else
+        snprintf(prefixo, sizeof prefixo, "%s_%s", acao, m);
+    tocarVar(prefixo);
+}
+
+/* fora do jogo (menu, pausa, demonstração): silencia os sons contínuos */
+void s11_audio_pause(void)
+{
+    if (!audioOK) return;
+    if (loopsOK & 1) ma_sound_set_volume(&somFogo, 0);
+    if (loopsOK & 2) ma_sound_set_volume(&somAgua, 0);
+    if (loopsOK & 4) ma_sound_set_volume(&somDia, 0);
+    if (loopsOK & 8) ma_sound_set_volume(&somNoite, 0);
+    primeiroPasso = 1;
+    passosAcumulados = 0;
+}
+
+static int iniciaLoop(ma_sound *som, const char *arq, int posicional)
+{
+    if (ma_sound_init_from_file(&motorAudio, arq, 0, NULL, NULL, som) != MA_SUCCESS) return 0;
+    ma_sound_set_looping(som, MA_TRUE);
+    ma_sound_set_volume(som, 0.0f);
+    ma_sound_set_spatialization_enabled(som, posicional ? MA_TRUE : MA_FALSE);
+    if (posicional) {                       /* volume cai com a distância */
+        ma_sound_set_min_distance(som, 2.5f);
+        ma_sound_set_max_distance(som, 25.0f);
+        ma_sound_set_rolloff(som, 0.85f);
+    }
+    ma_sound_start(som);
+    return 1;
+}
+
+int s11_init(void)
+{
+#ifdef S11_SEM_AUDIO
+    fprintf(stderr, "[Semana11] Modo de teste SEM AUDIO: particulas visuais ativas.\n");
+#endif
+    s11_rng = 0xA11CE11u; audio_rng = 0x71A0D11u; ultimaVariante = -1;
+    audioOK = 0; loopsOK = 0;
+    primeiroPasso = 1; passosAcumulados = 0; estavaNaAgua = 0; acumuladorFogo = 0;
+    memset(particulas, 0, sizeof particulas);
+    if (ma_engine_init(NULL, &motorAudio) != MA_SUCCESS) {
+        fprintf(stderr, "[Semana11] Sem dispositivo de audio; particulas continuam ativas.\n");
+        return 0;
+    }
+    audioOK = 1;
+    if (iniciaLoop(&somFogo,  "sons/fogo.wav",  1)) loopsOK |= 1;
+    if (iniciaLoop(&somAgua,  "sons/agua.wav",  1)) loopsOK |= 2;
+    if (iniciaLoop(&somDia,   "sons/dia.wav",   0)) loopsOK |= 4;
+    if (iniciaLoop(&somNoite, "sons/noite.wav", 0)) loopsOK |= 8;
+    return 1;
+}
+
+void s11_shutdown(void)
+{
+    if (!audioOK) return;
+    if (loopsOK & 1) ma_sound_uninit(&somFogo);
+    if (loopsOK & 2) ma_sound_uninit(&somAgua);
+    if (loopsOK & 4) ma_sound_uninit(&somDia);
+    if (loopsOK & 8) ma_sound_uninit(&somNoite);
+    ma_engine_uninit(&motorAudio);
+    audioOK = 0; loopsOK = 0;
+}
+
+static S11Particula *novaParticula(void)
+{
+    int i;
+    for (i = 0; i < S11_CAPACIDADE; i++)
+        if (!particulas[i].vivo) { particulas[i].vivo = 1; return &particulas[i]; }
+    return NULL;                            /* vetor cheio: a partícula se perde */
+}
+
+static void emitir(int tipo, float x, float y, float z, int n, float r, float g, float b)
+{
+    int i;
+    for (i = 0; i < n; i++) {
+        S11Particula *q = novaParticula();
+        if (!q) break;
+        q->tipo = tipo;
+        q->x = x + s11entre(-0.24f, 0.24f); q->y = y + s11entre(-0.1f, 0.2f);
+        q->z = z + s11entre(-0.24f, 0.24f);
+        q->r = r; q->g = g; q->b = b; q->alpha = 1.0f;
+        q->total = q->vida = s11entre(.45f, 1.25f); q->tamanho = s11entre(.045f, .16f);
+        q->vx = s11entre(-1.5f, 1.5f); q->vy = s11entre(1.0f, 3.0f); q->vz = s11entre(-1.5f, 1.5f);
+        if (tipo == S11_FUMACA)   { q->total = q->vida = s11entre(1.3f, 2.8f); q->tamanho = s11entre(.15f, .28f);
+                                    q->vx *= .12f; q->vz *= .12f; q->vy = s11entre(.25f, .65f); q->alpha = .54f; }
+        if (tipo == S11_FAISCA)   { q->total = q->vida = s11entre(.2f, .62f); q->tamanho = .04f;
+                                    q->vx *= .28f; q->vz *= .28f; q->vy = s11entre(.9f, 2.0f); q->g = .88f; q->b = .04f; }
+        if (tipo == S11_RESPINGO) { q->total = q->vida = s11entre(.35f, .85f); q->tamanho = .045f;
+                                    q->vy = s11entre(1.7f, 3.5f); q->alpha = .8f; }
+        if (tipo == S11_POEIRA)   { q->total = q->vida = s11entre(.3f, .7f); q->tamanho = .075f;
+                                    q->vy = s11entre(.15f, .5f); q->alpha = .8f; q->vx *= .75f; q->vz *= .75f; }
+    }
+}
+
+/* cor dos fragmentos e da poeira de cada material */
+static void corBloco(int t, float *r, float *g, float *b)
+{
+    switch (t) {
+        case GRAMA:  *r = .38f; *g = .68f; *b = .27f; break;
+        case PEDRA:  *r = .56f; *g = .57f; *b = .60f; break;
+        case TRONCO: *r = .53f; *g = .35f; *b = .21f; break;
+        case AREIA:  *r = .85f; *g = .75f; *b = .46f; break;
+        case FOLHA:  *r = .20f; *g = .53f; *b = .18f; break;
+        case NEVE:   *r = .88f; *g = .94f; *b = .98f; break;
+        case VIDRO:  *r = .62f; *g = .84f; *b = .91f; break;
+        default:     *r = .53f; *g = .37f; *b = .25f;  /* terra */
+    }
+}
+
+void s11_break(int tipo, float x, float y, float z)
+{
+    float r, g, b;
+    corBloco(tipo, &r, &g, &b);
+    tocarMaterial("quebrar", tipo);
+    emitir(S11_FRAGMENTO, x + .5f, y + .5f, z + .5f, 19, r, g, b);
+}
+void s11_place(int tipo, float x, float y, float z)
+{
+    (void)x; (void)y; (void)z;
+    tocarMaterial("colocar", tipo);
+}
+void s11_jump(float x, float y, float z)    { (void)x; (void)y; (void)z; tocarVar("pular"); }
+void s11_collect(float x, float y, float z) { (void)x; (void)y; (void)z; tocarVar("coletar"); }
+void s11_hit(float x, float y, float z)
+{
+    tocarVar("atingir");
+    emitir(S11_FRAGMENTO, x, y, z, 9, .53f, .82f, .48f);
+}
+/* dano recebido: no golpe fatal, só o som de morte */
+void s11_dano_jogador(int fatal)
+{
+    tocar(fatal ? "sons/morte_steve.wav" : "sons/dano_steve.wav");
+}
+void s11_splash(float x, float y, float z)
+{
+    tocarVar("respingo");
+    emitir(S11_RESPINGO, x, y, z, 24, .35f, .75f, 1.f);
+}
+void s11_land(float x, float y, float z, int t)
+{
+    float r, g, b;
+    if (t != AGUA) tocarMaterial("passo", t);
+    corBloco(t, &r, &g, &b);
+    emitir(S11_POEIRA, x, y + .08f, z, 14, r, g, b);
+}
+
+/* ------------------------------------------------------------------ */
+/* A cada atualização: posição e direção do ouvinte (a câmera), volume */
+/* e posição dos sons contínuos, passos a cada 0,8 bloco andado,      */
+/* respingo ao entrar na água, fumaça e faíscas da fogueira e a       */
+/* física das partículas (gravidade nos fragmentos e respingos).      */
+/* ------------------------------------------------------------------ */
+
+void s11_update(float dt, float x, float y, float z, float cx, float cy, float cz,
+                float dx, float dy, float dz,
+                int blocoPes, int noChao, float noiteMix, float gravidade,
+                float fx, float fy, float fz, float ax, float ay, float az)
+{
+    int i;
+    float plano;
+
+    if (dt < 0) dt = 0;
+    if (dt > .1f) dt = .1f;
+    if (audioOK) {
+        ma_engine_listener_set_position(&motorAudio, 0, cx, cy, cz);
+        ma_engine_listener_set_direction(&motorAudio, 0, dx, dy, dz);
+        if (loopsOK & 1) { ma_sound_set_position(&somFogo, fx, fy, fz); ma_sound_set_volume(&somFogo, .40f); }
+        if (loopsOK & 2) {
+            /* NAN quando não há água por perto (fonteDeAgua) */
+            if (isfinite(ax) && isfinite(ay) && isfinite(az)) {
+                ma_sound_set_position(&somAgua, ax, ay, az); ma_sound_set_volume(&somAgua, .64f);
+            } else ma_sound_set_volume(&somAgua, 0.0f);
+        }
+        if (loopsOK & 4) ma_sound_set_volume(&somDia,   .20f * (1.0f - noiteMix));
+        if (loopsOK & 8) ma_sound_set_volume(&somNoite, .20f * noiteMix);
+    }
+
+    plano = sqrtf((x - passoAntigoX) * (x - passoAntigoX) + (z - passoAntigoZ) * (z - passoAntigoZ));
+    if (primeiroPasso) { plano = 0; primeiroPasso = 0; }
+    if (noChao && blocoPes != VAZIO && plano > .002f && plano < 1.7f) {
+        passosAcumulados += plano;
+        while (passosAcumulados >= .8f) {
+            if (blocoPes == AGUA) tocarVar("respingo");
+            else                  tocarMaterial("passo", blocoPes);
+            passosAcumulados -= .8f;
+        }
+    }
+    if (!noChao) passosAcumulados = 0;
+    passoAntigoX = x; passoAntigoZ = z;
+    if (blocoPes == AGUA && !estavaNaAgua) { s11_splash(x, y + .08f, z); estavaNaAgua = 1; }
+    if (blocoPes != AGUA) estavaNaAgua = 0;
+
+    acumuladorFogo += dt;
+    while (acumuladorFogo > .12f) {
+        acumuladorFogo -= .12f;
+        emitir(S11_FUMACA, fx, fy + .45f, fz, 1, .44f, .45f, .47f);
+        if (s11rand() > .48f) emitir(S11_FAISCA, fx, fy + .4f, fz, 1, 1.f, .57f, .12f);
+    }
+
+    for (i = 0; i < S11_CAPACIDADE; i++) if (particulas[i].vivo) {
+        S11Particula *q = &particulas[i];
+        float restante;
+
+        q->vida -= dt;
+        if (q->vida <= 0) { q->vivo = 0; continue; }
+        if (q->tipo == S11_FRAGMENTO || q->tipo == S11_RESPINGO) q->vy -= gravidade * dt;
+        if (q->tipo == S11_POEIRA) q->vy -= .9f * dt;
+        q->x += q->vx * dt; q->y += q->vy * dt; q->z += q->vz * dt;
+        if (q->tipo == S11_FUMACA) q->tamanho += .13f * dt;
+        restante = q->vida / q->total;
+        if (q->tipo == S11_FRAGMENTO)    q->alpha = 1.0f;
+        else if (q->tipo == S11_FUMACA)  q->alpha = .54f * restante;
+        else if (q->tipo == S11_FAISCA) { q->r = 1.f; q->g = .12f + .76f * restante; q->b = .04f; q->alpha = restante; }
+        else                              q->alpha = .8f * restante;
+    }
+}
+
+int s11_count(void)
+{
+    int i, n = 0;
+    for (i = 0; i < S11_CAPACIDADE; i++) n += particulas[i].vivo;
+    return n;
+}
+
+static void desenhaParticula(S11Particula *q)
+{
+    float c = q->tamanho;
+    glColor4f(q->r, q->g, q->b, q->alpha);
+    glPushMatrix();
+    glTranslatef(q->x, q->y, q->z);
+    desenhaBillboard(c, -c, c, 0, 0, 0, 0);
+    glPopMatrix();
+}
+
+/* Os fragmentos são opacos: desenhados antes dos semitransparentes,
+   escrevendo profundidade. As outras partículas entram na fila de
+   transparência da cena (desenhaTransparentes). */
+void s11_draw_opacas(void)
+{
+    int i;
+    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT | GL_TEXTURE_BIT);
+    glDisable(GL_LIGHTING); glDisable(GL_TEXTURE_2D); glDisable(GL_CULL_FACE);
+    glDisable(GL_ALPHA_TEST); glEnable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND); glDepthMask(GL_TRUE);
+    for (i = 0; i < S11_CAPACIDADE; i++)
+        if (particulas[i].vivo && particulas[i].tipo == S11_FRAGMENTO)
+            desenhaParticula(&particulas[i]);
+    glPopAttrib();
+}
+
+/* posição de uma partícula semitransparente, para a fila; 0 se não é */
+int s11_posicao_transparente(int i, float *x, float *y, float *z)
+{
+    if (i < 0 || i >= S11_CAPACIDADE || !particulas[i].vivo ||
+        particulas[i].tipo == S11_FRAGMENTO) return 0;
+    *x = particulas[i].x; *y = particulas[i].y; *z = particulas[i].z;
+    return 1;
+}
+
+/* faíscas somam luz (mistura aditiva); fumaça, respingo e poeira misturam */
+void s11_draw_transparente(int i)
+{
+    float x, y, z;
+    if (!s11_posicao_transparente(i, &x, &y, &z)) return;
+    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT | GL_TEXTURE_BIT);
+    glDisable(GL_LIGHTING); glDisable(GL_TEXTURE_2D); glDisable(GL_CULL_FACE); glDisable(GL_ALPHA_TEST);
+    glEnable(GL_DEPTH_TEST); glEnable(GL_BLEND); glDepthMask(GL_FALSE);
+    glBlendFunc(GL_SRC_ALPHA, particulas[i].tipo == S11_FAISCA ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
+    desenhaParticula(&particulas[i]);
+    glPopAttrib();
+}
+
+/* Fonte do som da água: a superfície de água mais próxima do ouvinte,
+   procurada a cada 250 ms num cubo de RAIO_SOM_AGUA colunas em volta
+   (semana 12: o mundo não tem borda, então a busca é local). NAN se
+   não houver água por perto. */
+#define RAIO_SOM_AGUA 12
+
+static void fonteDeAgua(float px, float py, float pz, float *ax, float *ay, float *az)
+{
+    static float ultima[3] = { NAN, NAN, NAN };
+    static int proximaBusca = 0;
+    int agora = glutGet(GLUT_ELAPSED_TIME);
+
+    if (agora >= proximaBusca) {
+        int cx = (int)floorf(px), cz = (int)floorf(pz), x, y, z;
+        float dMelhor = 1e20f;
+
+        proximaBusca = agora + 250;
+        ultima[0] = ultima[1] = ultima[2] = NAN;
+        for (x = cx - RAIO_SOM_AGUA; x <= cx + RAIO_SOM_AGUA; x++)
+            for (z = cz - RAIO_SOM_AGUA; z <= cz + RAIO_SOM_AGUA; z++)
+                for (y = 0; y < ALTURA_MUNDO; y++) {
+                    float dx, dy, dz, d;
+                    if (blocoNoMundo(x, y, z) != AGUA) continue;
+                    if (blocoNoMundo(x, y + 1, z) == AGUA) continue;    /* só a superfície */
+                    dx = x + .5f - px; dy = y + 1.0f - py; dz = z + .5f - pz;
+                    d = dx * dx + dy * dy + dz * dz;
+                    if (d < dMelhor) { dMelhor = d; ultima[0] = x + .5f; ultima[1] = y + 1.f; ultima[2] = z + .5f; }
+                }
+    }
+    *ax = ultima[0]; *ay = ultima[1]; *az = ultima[2];
+}
+
+/* Material sob os pés: o centro primeiro, depois as células da caixa */
+static int materialDeApoio(void)
+{
+    int y = (int)floorf(jogadorY - .09f), x = (int)floorf(jogadorX), z = (int)floorf(jogadorZ);
+    int t = blocoNoMundo(x, y, z), a, b;
+    float meia = LARGURA_JOGADOR * .5f;
+
+    if (t != VAZIO && t != AGUA && t != PLANTA) return t;
+    for (a = (int)floorf(jogadorX - meia); a <= (int)floorf(jogadorX + meia - .001f); a++)
+        for (b = (int)floorf(jogadorZ - meia); b <= (int)floorf(jogadorZ + meia - .001f); b++) {
+            t = blocoNoMundo(a, y, b);
+            if (t != VAZIO && t != AGUA && t != PLANTA) return t;
+        }
+    return VAZIO;
 }
 
 
@@ -4393,7 +4928,9 @@ int ultimoTempo = 0;    /* tempo da atualização anterior, em ms */
 float faseCaminhada = 0.0f;      /* radianos; avança com a distância andada */
 float amplitudeCaminhada = 0.0f; /* 0 parado, 1 andando; suaviza o balanço */
 
-void atualiza(void)
+static float dtDoQuadro = 0.0f;     /* o dt da última atualizaJogo, para o áudio */
+
+static void atualizaJogo(void)
 {
     int agora = glutGet(GLUT_ELAPSED_TIME);
 #if DEMO_UI_PAUSE_CLOCK
@@ -4424,6 +4961,8 @@ void atualiza(void)
         return;
     }
 
+    if (dt <= 0.0f) return;                 /* sem tempo, nada a simular */
+    dtDoQuadro = dt;
     anguloSol += (360.0f / duracaoCiclo) * dt;
     if (anguloSol >= 360.0f) anguloSol -= 360.0f;
 
@@ -4455,14 +4994,23 @@ void atualiza(void)
        com o personagem apoiado. A cada atualização, a velocidade recebe
        a gravidade vezes dt e a posição recebe a velocidade vezes dt (uma
        integração numérica). A velocidade de queda é limitada. */
-    if (teclas[' '] && jogadorNoChao)
+    if (teclas[' '] && jogadorNoChao) {
         velocidadeY = VELOCIDADE_PULO;
+        s11_jump(jogadorX, jogadorY, jogadorZ);
+    }
     velocidadeY -= GRAVIDADE * dt;
     if (velocidadeY < -VELOCIDADE_QUEDA_MAXIMA)
         velocidadeY = -VELOCIDADE_QUEDA_MAXIMA;
 
     float antesX = jogadorX, antesZ = jogadorZ;
+    /* o impacto é lido ANTES de moveJogador zerar a velocidade vertical */
+    int estavaNoChao = jogadorNoChao;
+    float velocidadeImpacto = velocidadeY;
     moveJogador(mx * passo, velocidadeY * dt, mz * passo);
+    if (!estavaNoChao && jogadorNoChao && velocidadeImpacto < -2.0f) {
+        int solo = materialDeApoio();       /* poeira e passo ao aterrissar */
+        if (solo != AGUA && solo != VAZIO) s11_land(jogadorX, jogadorY, jogadorZ, solo);
+    }
     atualizaPedacos();      /* semana 12: gera e descarta pedaços em volta */
 
     /* animação: quanto o personagem realmente andou no chão (a colisão
@@ -4482,6 +5030,44 @@ void atualiza(void)
     atualizaMira();
 
     glutPostRedisplay();
+}
+
+/* A atualização de cada quadro (glutIdleFunc): o jogo e, depois, o
+   áudio e as partículas da semana 11. Fora do jogo (menus, pausa,
+   demonstração de iluminação), os sons contínuos ficam em silêncio. */
+void atualiza(void)
+{
+    float dx, dy, dz, cx, cy, cz, ax, ay, az;
+    int tipo, naAgua;
+
+    dtDoQuadro = 0.0f;
+    atualizaJogo();
+    if (estadoJogo != ESTADO_JOGANDO || modoDemonstracao) {
+        s11_audio_pause();
+        return;
+    }
+
+    direcaoDoOlhar(&dx, &dy, &dz);
+    tipo = materialDeApoio();
+    naAgua = blocoNoMundo((int)floorf(jogadorX), (int)floorf(jogadorY + .1f),
+                          (int)floorf(jogadorZ)) == AGUA ||
+             blocoNoMundo((int)floorf(jogadorX), (int)floorf(jogadorY - .15f),
+                          (int)floorf(jogadorZ)) == AGUA;
+
+    /* o ouvinte fica na câmera de verdade, também em terceira pessoa */
+    posicaoDoOlho(&cx, &cy, &cz);
+    if (modoCamera == TERCEIRA_PESSOA) {
+        float vy = (jogadorY + ALTURA_OLHOS + dy * DISTANCIA_CAMERA) - cy;
+        float vx = jogadorX - cx, vz = jogadorZ - cz;
+        float len = sqrtf(vx * vx + vy * vy + vz * vz);
+        if (len > 0.0001f) { dx = vx / len; dy = vy / len; dz = vz / len; }
+    }
+    fonteDeAgua(cx, cy, cz, &ax, &ay, &az);
+    s11_update(dtDoQuadro, jogadorX, jogadorY, jogadorZ, cx, cy, cz, dx, dy, dz,
+               naAgua ? AGUA : tipo, jogadorNoChao,
+               1.0f - suave((sinf(anguloSol * PI / 180.0f) + .15f) / .35f), GRAVIDADE,
+               10.5f, (float)alturaDoTerreno(10, 10) + 1.0f, 10.5f,
+               ax, ay, az);
 }
 
 
@@ -5192,9 +5778,9 @@ void desenha(void)
             desenhaInimigo(&inimigos[i]);
         if (modoCamera == TERCEIRA_PESSOA)
             desenhaJogador();
-        desenhaTransparentes();
-        desenhaAgua();
-        desenhaFogo();
+        s11_draw_opacas();                  /* fragmentos, antes da transparência */
+        desenhaAgua();                      /* superfície da água (listas) */
+        desenhaTransparentes();             /* vidro, partículas e fogueira */
         desenhaContorno();                  /* depois da cena, por cima */
     }
 
@@ -5335,6 +5921,8 @@ int main(int argc, char **argv)
     ultimoTempo = glutGet(GLUT_ELAPSED_TIME);
     inicioContagem = ultimoTempo;
 
+    s11_init();                             /* áudio e partículas (semana 11) */
+    atexit(s11_shutdown);                   /* fecha o áudio ao sair com Q */
     glutMainLoop();                         /* laço principal: só sai com Q no menu */
     return 0;
 }
